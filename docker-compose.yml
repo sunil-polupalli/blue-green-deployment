@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  blue:
+    build: ./app/v1.0
+    container_name: blue
+    environment:
+      - APP_VERSION=${APP_VERSION_BLUE:-1.0.0}
+      - ENVIRONMENT_NAME=${ENVIRONMENT_NAME_BLUE:-blue}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_HOST=db
+      - PORT=8080
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  green:
+    build: ./app/v2.0
+    container_name: green
+    environment:
+      - APP_VERSION=${APP_VERSION_GREEN:-2.0.0}
+      - ENVIRONMENT_NAME=${ENVIRONMENT_NAME_GREEN:-green}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_HOST=db
+      - PORT=8080
+      - FEATURE_PHONE_NUMBER_ENABLED=${FEATURE_PHONE_NUMBER_ENABLED:-true}
+      - FEATURE_PROFILE_PICTURE_ENABLED=${FEATURE_PROFILE_PICTURE_ENABLED:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    profiles:
+      - donotstart # Prevents green from starting automatically with 'docker-compose up'
+
+  db:
+    image: postgres:15
+    container_name: db
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf
+    ports:
+      - "8080:80"
+    depends_on:
+      - blue
+    # Note: depends_on green is removed so green doesn't have to be running initially.
+
+volumes:
+  db_data:
