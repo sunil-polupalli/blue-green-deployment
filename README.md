@@ -1,82 +1,195 @@
-# Blue-Green Deployment System
+<div align="center">
 
-This repository demonstrates a complete, automated blue-green deployment system for a web application using Docker, Nginx, and bash scripts. It implements zero-downtime database migrations using the expand-contract pattern, manages traffic switching, and ensures high availability through health checks and graceful shutdowns.
+# 🚀 Blue-Green Deployment System Architecture
 
-## Project Structure
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![Docker Compose](https://img.shields.io/badge/Docker_Compose-Ready-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![Nginx](https://img.shields.io/badge/Nginx-Reverse_Proxy-009639?logo=nginx&logoColor=white)](https://nginx.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Bash](https://img.shields.io/badge/Bash-Scripting-4EAA25?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
 
-*   `app/v1.0/`: The source code for the Blue application (v1.0.0). It provides a basic CRUD API for user profiles.
-*   `app/v2.0/`: The source code for the Green application (v2.0.0). It extends the API with new fields (`phone_number`, `profile_picture_url`) guarded by feature flags.
-*   `scripts/`: Automation scripts (`deploy-green.sh`, `rollback.sh`, `smoke-test.sh`).
-*   `scripts/migrations/`: SQL migration scripts (`01_expand.sql`, `02_backfill.sql`, `03_contract.sql`).
-*   `config/nginx.conf`: Configuration file for the Nginx reverse proxy.
-*   `docker-compose.yml`: Docker Compose configuration orchestrating the entire system.
-*   `.env.example`: Example environment variables file.
+An enterprise-grade, fully automated **Blue-Green Deployment** system demonstrating zero-downtime database migrations, traffic switching, and robust rollback capabilities.
 
-## Architecture
+[Features](#features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [Deployment Strategy](#deployment-strategy) • [Documentation](#documentation)
 
-The system uses Nginx as a load balancer/reverse proxy to route incoming traffic on port 8080 to either the active `blue` or `green` container based on its configuration. The PostgreSQL database is shared between the two versions. We guarantee zero-downtime database migrations by using the **Expand-Contract Pattern**:
+</div>
 
-1.  **Expand**: Adding non-breaking changes (nullable columns) using `01_expand.sql`. Both `v1.0` and `v2.0` can work with this schema.
-2.  **Deploy & Test**: Starting `v2.0` (Green), checking its readiness, and running automated smoke tests.
-3.  **Traffic Switch**: Swapping the Nginx upstream to Green and reloading it instantly.
-4.  **Backfill**: Migrating existing data into the new columns using `02_backfill.sql`.
-5.  **Contract**: Making the new schema strict using `03_contract.sql` once we are sure we won't rollback.
+## 📖 Overview
 
-## Getting Started
+This repository provides a comprehensive template and reference implementation for an automated blue-green deployment system. It orchestrates a web application using Docker, Nginx, and shell scripts, ensuring **zero-downtime** during application updates and database migrations.
+
+By leveraging the **Expand-Contract Pattern** for database schema evolution and Nginx for seamless traffic routing, this system guarantees high availability, rapid deployment, and instantaneous rollback capabilities.
+
+## ✨ Features
+
+- **Zero-Downtime Deployments**: Seamless traffic switching using Nginx upstream reloading.
+- **Expand-Contract DB Migrations**: Safe, non-breaking schema changes using PostgreSQL.
+- **Automated Deployments**: Bash scripts to orchestrate the entire deployment lifecycle.
+- **Automated Rollbacks**: Instantaneous traffic reversion to the stable environment in case of failure.
+- **Health Probes & Graceful Shutdowns**: Ensured container readiness and safe termination handling.
+- **Feature Flags**: Environment variable-based feature toggles for dynamic capability management.
+- **Dockerized Environments**: Consistent development and production parity using Docker Compose.
+
+---
+
+## 🏗 Architecture
+
+The system utilizes an **Nginx Reverse Proxy** to route incoming traffic to either the active `Blue` (v1.0) or `Green` (v2.0) environment. Both environments share a single PostgreSQL database instance.
+
+```mermaid
+graph TD
+    Client([Client Request]) --> Nginx[Nginx Load Balancer \n port 8080]
+    
+    subgraph Environments
+        Nginx -.->|Active Route| Blue(Blue App: v1.0 <br> Port 8080)
+        Nginx -.->|Inactive/Deploying| Green(Green App: v2.0 <br> Port 8080)
+    end
+    
+    Blue --> DB[(PostgreSQL Database)]
+    Green --> DB
+    
+    classDef proxy fill:#f9f9f9,stroke:#333,stroke-width:2px;
+    classDef active fill:#e1f5fe,stroke:#03a9f4,stroke-width:2px;
+    classDef inactive fill:#e8f5e9,stroke:#4caf50,stroke-width:2px,stroke-dasharray: 5 5;
+    classDef db fill:#fff3e0,stroke:#ff9800,stroke-width:2px;
+    
+    class Nginx proxy;
+    class Blue active;
+    class Green inactive;
+    class DB db;
+```
+
+### The Expand-Contract Database Pattern
+To achieve zero-downtime during database schema updates, we use the Expand-Contract pattern:
+
+1. **Expand**: Add new schema structures (e.g., nullable columns) alongside existing ones. Both v1.0 and v2.0 can write/read without breaking.
+2. **Deploy & Test**: Spin up v2.0 (Green) and run automated smoke tests.
+3. **Traffic Switch**: Reconfigure Nginx to route all new requests to v2.0.
+4. **Backfill**: Migrate historical data to the newly added schema structures.
+5. **Contract**: Remove legacy structures or enforce strict constraints (e.g., `NOT NULL`), locking in the new schema.
+
+---
+
+## 📂 Project Structure
+
+```text
+.
+├── app/
+│   ├── v1.0/                 # Blue application source code (v1.0.0)
+│   └── v2.0/                 # Green application source code (v2.0.0)
+├── config/
+│   └── nginx.conf            # Nginx reverse proxy configuration
+├── scripts/
+│   ├── migrations/           # SQL migration scripts (01_expand, 02_backfill, 03_contract)
+│   ├── deploy-green.sh       # Automated blue-to-green deployment script
+│   ├── rollback.sh           # Instant rollback script
+│   └── smoke-test.sh         # API health and verification script
+├── .env.example              # Environment variables template
+├── docker-compose.yml        # Infrastructure orchestration
+└── README.md                 # Project documentation
+```
+
+---
+
+## 🚀 Getting Started
 
 ### Prerequisites
-*   Docker and Docker Compose installed.
-*   Bash and curl.
 
-### Setup
-1.  Copy `.env.example` to `.env`:
-    ```bash
-    cp .env.example .env
-    ```
-2.  Start the entire system (this simulates the initial state with Blue active):
-    ```bash
-    docker-compose up -d --build
-    ```
-    *Note: Nginx listens on `http://localhost:8080`. All traffic is routed to the `blue` container initially.*
+Ensure you have the following installed on your machine:
+- [Docker](https://docs.docker.com/get-docker/) & [Docker Compose](https://docs.docker.com/compose/install/)
+- `bash` (Unix shell)
+- `curl` (for API testing)
 
-3.  Verify the active version:
-    ```bash
-    curl http://localhost:8080/api/version
-    # Expected: {"version":"1.0.0","environment":"blue"}
-    ```
+### Initial Setup
 
-## Deployment and Automation
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/sunil-polupalli/blue-green-deployment.git
+   cd blue-green-deployment
+   ```
 
-### Deploying the Green Environment
-To automate the zero-downtime deployment from Blue to Green:
+2. **Configure Environment Variables:**
+   ```bash
+   cp .env.example .env
+   ```
+   *(Modify `.env` if you need to override default credentials.)*
+
+3. **Spin up the Blue Environment:**
+   Initialize the system. By default, only the database, Nginx, and the Blue container will start.
+   ```bash
+   docker-compose up -d --build
+   ```
+
+4. **Verify the Active Environment:**
+   ```bash
+   curl http://localhost:8080/api/version
+   ```
+   **Expected Output:**
+   ```json
+   {"version":"1.0.0","environment":"blue"}
+   ```
+
+---
+
+## 🔄 Deployment Workflow
+
+### 1. Deploying the Green Environment
+Run the automated deployment script to trigger a zero-downtime update from Blue (v1.0) to Green (v2.0):
+
 ```bash
 ./scripts/deploy-green.sh
 ```
-This script will:
-*   Apply the expand migration.
-*   Ensure the Green container is running and healthy.
-*   Run the smoke tests against the Green container.
-*   Switch traffic to Green via Nginx.
-*   Perform a graceful shutdown of Blue.
-*   Run the backfill migration.
 
-After deployment, verify the active version:
-```bash
-curl http://localhost:8080/api/version
-# Expected: {"version":"2.0.0","environment":"green", ...}
-```
+**What happens under the hood?**
+1. Applies the **Expand** database migration.
+2. Starts the **Green** container.
+3. Waits for the Green container to pass **Health Probes**.
+4. Executes automated **Smoke Tests** against Green.
+5. Seamlessly reloads **Nginx** to route traffic to Green.
+6. Gracefully shuts down the **Blue** container.
+7. Executes the **Backfill** and **Contract** migrations.
 
-### Rollback
-If you need to instantly revert traffic back to Blue:
+### 2. Instant Rollback
+If a critical issue occurs after switching traffic to Green, you can instantly revert traffic back to the Blue environment:
+
 ```bash
 ./scripts/rollback.sh
 ```
+*Note: A rollback requires the Blue container to still be operational or instantly restartable, and relies on the expand-contract pattern ensuring backward DB compatibility.*
 
-### Smoke Tests
-To manually run the smoke test script against the active environment:
+### 3. Manual Smoke Testing
+You can manually run the smoke test script against any active endpoint:
+
 ```bash
 ./scripts/smoke-test.sh http://localhost:8080
 ```
 
-## Graceful Shutdown
-The applications handle `SIGTERM` signals and immediately fail their readiness probes (`/health/ready` returns 503), but stay alive for 5 seconds to let in-flight connections finish. This prevents Nginx from routing new traffic to a container that is shutting down.
+---
+
+## ⚙️ Configuration & Environment
+
+The application behavior is driven by the following environment variables (found in `.env.example`):
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `POSTGRES_USER` | Database username | `postgres` |
+| `POSTGRES_PASSWORD` | Database password | `postgres` |
+| `POSTGRES_DB` | Database name | `app_db` |
+| `APP_VERSION_BLUE` | Version identifier for Blue | `1.0.0` |
+| `APP_VERSION_GREEN`| Version identifier for Green | `2.0.0` |
+| `FEATURE_PHONE_NUMBER_ENABLED`| Toggle for phone number feature in v2 | `true` |
+| `FEATURE_PROFILE_PICTURE_ENABLED`| Toggle for profile picture feature in v2| `false` |
+
+---
+
+## 🛡️ Best Practices & Industrial Readiness
+
+This project implements several industry-standard practices:
+
+- **Graceful Shutdown**: The applications trap `SIGTERM` signals. They immediately fail their readiness probes (`/health/ready` returns 503) to notify Nginx, but wait ~5 seconds before terminating to finish processing in-flight requests.
+- **Docker Profiles**: The `docker-compose.yml` uses profiles (`profiles: ["donotstart"]`) to prevent the Green environment from automatically starting during the initial `up` command, conserving resources.
+- **Robust Bash Scripting**: Deployment scripts include `-e` (exit on error), `-u` (treat unset variables as an error), and `pipefail` for safe and predictable execution.
+
+---
+
+
